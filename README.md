@@ -1,6 +1,6 @@
 # Perfume Price Tracker — Full Stack JWT Application
 
-**Web Application Development — continuation of HW4**
+**Web Application Development — continuation of HW3**
 
 A three-service full-stack application built on the original **My Perfume Collection**: Flask REST API + PostgreSQL 17 + React/Vite, launched with Docker Compose. Users can sign up, log in, edit their profile, and perform full CRUD on perfumes. The earlier retailers, price offers, relational endpoints and cheapest-offer functionality are retained.
 
