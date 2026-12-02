@@ -4,9 +4,17 @@ from db import get_connection, init_db #методы из файла бд, чт�
 from urllib.parse import urlsplit
 from psycopg2.errors import UniqueViolation, ForeignKeyViolation
 from decimal import Decimal, InvalidOperation
+import os
+from datetime import timedelta
+from flask_jwt_extended import jwt_required
+from auth_routes import setup_auth
+from seed import seed_db
 
 
 app = Flask(__name__) #переменная к которой будем обращаться чтобы работать
+app.config["JWT_SECRET_KEY"] = os.environ["JWT_SECRET_KEY"]
+app.config["JWT_ACCESS_TOKEN_EXPIRES"] = timedelta(hours=4)
+setup_auth(app)
 
 
 @app.route("/api/health", methods=["GET"]) #метод гет возвратит нам строчки указанные ниже в формате джсон
@@ -18,6 +26,7 @@ def health():
 
 # МЕТОД ГЕТ (ПРОСТО получаем всю таблицу)
 @app.route("/api/perfumes", methods=["GET"])
+@jwt_required()
 def get_perfumes():
 
     status = request.args.get("status") #request это метод из фласка, тут он возвратит нам статус
@@ -62,6 +71,7 @@ def get_perfumes():
 #МЕТОД ПОСТ (заПОСТить:)
 
 @app.route("/api/perfumes", methods=["POST"])
+@jwt_required()
 def create_perfume():
 
     # получаем данные из постмана 
@@ -157,6 +167,7 @@ def create_perfume():
 
 # МЕТОД ГЕТ по АЙДИшке
 @app.route("/api/perfumes/<int:perfume_id>", methods=["GET"])
+@jwt_required()
 def get_perfume(perfume_id):
 
     connection = get_connection()
@@ -182,6 +193,7 @@ def get_perfume(perfume_id):
 
 # МЕТОД ПУТ !
 @app.route("/api/perfumes/<int:perfume_id>", methods=["PUT"]) #тут мы в пути всегда будем указывать по какому именно айди мы должны положить инфу
+@jwt_required()
 #поэтому мы забираем ее как <int:perfume_id> и сразу как бы присваиваем переменной perfume_id полученный айди
 def update_perfume(perfume_id): #тут сразу передаем айдишку
 
@@ -281,6 +293,7 @@ def update_perfume(perfume_id): #тут сразу передаем айдишк
 
 # МЕТОД ДЕлит :(((
 @app.route("/api/perfumes/<int:perfume_id>", methods=["DELETE"]) #тут все также как и раньше - нужно получиться айди 
+@jwt_required()
 def delete_perfume(perfume_id):
 
     connection = get_connection()
@@ -397,6 +410,7 @@ def get_retailer(retailer_id):
 
 # POST create retailer
 @app.route("/api/retailers", methods=["POST"])
+@jwt_required()
 def create_retailer():
 
     data, error = validate_retailer_data()
@@ -433,6 +447,7 @@ def create_retailer():
 
 # PUT update retailer
 @app.route("/api/retailers/<int:retailer_id>", methods=["PUT"])
+@jwt_required()
 def update_retailer(retailer_id):
 
     data, error = validate_retailer_data()
@@ -476,6 +491,7 @@ def update_retailer(retailer_id):
 
 # DELETE retailer
 @app.route("/api/retailers/<int:retailer_id>", methods=["DELETE"])
+@jwt_required()
 def delete_retailer(retailer_id):
 
     connection = get_connection()
@@ -632,6 +648,7 @@ def get_price_offer(offer_id):
 
 # POST create price offer
 @app.route("/api/price-offers", methods=["POST"])
+@jwt_required()
 def create_price_offer():
 
     data, error = validate_price_offer_data()
@@ -684,6 +701,7 @@ def create_price_offer():
 
 # PUT update price offer
 @app.route("/api/price-offers/<int:offer_id>", methods=["PUT"])
+@jwt_required()
 def update_price_offer(offer_id):
 
     data, error = validate_price_offer_data()
@@ -743,6 +761,7 @@ def update_price_offer(offer_id):
 
 # DELETE price offer
 @app.route("/api/price-offers/<int:offer_id>", methods=["DELETE"])
+@jwt_required()
 def delete_price_offer(offer_id):
 
     connection = get_connection()
@@ -940,5 +959,6 @@ def get_cheapest_offer(perfume_id):
 
 if __name__ == "__main__":
     print("INITIALIZING SABOG's DATABASE", flush=True)
-    init_db() 
+    init_db()
+    seed_db()
     app.run(host="0.0.0.0", port=5051) #просто запускает то что мы написали выше

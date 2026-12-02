@@ -1,0 +1,64 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600&display=swap');
+:root { font-family: 'DM Sans', system-ui, -apple-system, sans-serif; color: #26272c; background: #fcfaf7; font-synthesis: none; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; }
+a { color: #795b70; text-decoration: none; font-weight: 600; }
+a:hover { text-decoration: underline; }
+button,input,select { font: inherit; }
+button { border: 0; border-radius: 11px; padding: 11px 17px; background: #503c4c; color: white; font-weight: 650; cursor: pointer; }
+button:hover { filter: brightness(1.12); }
+button:disabled { cursor: wait; opacity: .65; }
+.topbar { min-height: 74px; padding: 19px max(26px, calc((100vw - 1120px) / 2)); border-bottom: 1px solid #eee4ea; background: rgba(255,255,255,.93); display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+.brand { font-size: 16px; letter-spacing: .17em; font-weight: 700; white-space: nowrap; }
+.brand span { color: #b78ca6; }
+.topbar nav { display: flex; align-items: center; gap: 21px; }
+.topbar nav a { color: #615d60; font-size: 14px; }
+.topbar nav a.active { color: #a0517d; }
+.text-button { padding: 7px 0; background: none; color: #64435b; }
+.container { min-height: calc(100vh - 130px); }
+footer { text-align: center; color: #aaa2a7; padding: 20px; font-size: 12px; }
+h1,h2,h3 { margin: 0; }
+h1,h2 { font-family: 'Playfair Display', Georgia, serif; font-weight: 500; }
+h1 { font-size: clamp(32px, 4vw, 48px); line-height: 1.12; }
+h2 { font-size: 25px; margin-bottom: 18px; }
+p { line-height: 1.6; }
+.muted { color: #79727b; }
+.small { font-size: 13px; }
+.eyebrow { color: #a65f85; font-size: 11px; font-weight: 700; letter-spacing: .2em; margin-bottom: 14px; }
+.auth-card { width: min(440px, calc(100% - 32px)); margin: 80px auto 56px; padding: 35px; border: 1px solid #efe6ea; background: #fff; border-radius: 20px; box-shadow: 0 22px 70px rgba(101,73,89,.075); }
+.auth-card .muted { margin: 15px 0 26px; }
+.auth-card form { display: flex; flex-direction: column; gap: 16px; }
+.auth-card form button { margin-top: 4px; }
+label { display: block; font-size: 13px; font-weight: 650; color: #49434a; }
+label input,label select { width: 100%; margin-top: 7px; padding: 12px; background: #fff; color: #38343a; border: 1px solid #ded4db; border-radius: 10px; outline: none; }
+label input:focus,label select:focus { border-color: #a65f85; box-shadow: 0 0 0 3px #f1e7ee; }
+.error,.success { padding: 12px 15px; border-radius: 10px; font-size: 14px; }
+.error { color: #a62d45; background: #fff0f1; border: 1px solid #f8ccd3; }
+.success { color: #247449; background: #e9f6ed; border: 1px solid #c7e8d0; }
+.page-state,.empty { padding: 60px 20px; text-align: center; color: #7a6d75; }
+.content { max-width: 1100px; padding: 50px 24px 80px; margin: auto; }
+.content> .muted { margin: 10px 0 26px; }
+.title-row { display: flex; justify-content: space-between; gap: 16px; align-items: center; margin-bottom: 24px; }
+.title-row p { max-width: 600px; }
+.compact { padding: 13px 18px; white-space: nowrap; }
+.grid-two { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px; }
+.panel { background: white; border: 1px solid #eee4ea; border-radius: 16px; padding: 27px; box-shadow: 0 9px 24px rgba(90,67,85,.035); }
+.panel form { display: flex; flex-direction: column; gap: 17px; }
+.panel form button { align-self: start; }
+.edit-panel { margin: 25px 0 40px; }
+.edit-panel .title-row { margin-bottom: 16px; }
+.edit-panel h2 { margin: 0; }
+.edit-form { display: grid !important; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 15px !important; }
+.edit-form .form-action { display: flex; align-items: end; }
+.edit-form .form-action button { width: 100%; }
+.perfume-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 18px; }
+.perfume-card { background: white; border: 1px solid #eee6eb; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; min-height: 235px; }
+.card-badge { display: inline-block; width: fit-content; border-radius: 20px; padding: 4px 9px; background: #f7edf3; color: #8a5675; text-transform: capitalize; font-size: 11px; font-weight: 650; margin-bottom: 16px; }
+.perfume-card h3 { font-size: 15px; font-weight: 750; color: #37313a; }
+.perfume-name { font-family: 'Playfair Display', Georgia, serif; font-size: 23px; margin: 7px 0 15px; }
+.perfume-detail { color: #847981; font-size: 13px; margin-bottom: 4px; }
+.card-actions { display: flex; gap: 9px; margin-top: auto; padding-top: 25px; }
+.outline,.danger-outline { background: white; border: 1px solid #bbaeba; color: #533d4b; padding: 9px 14px; }
+.danger-outline { border-color: #efbcc8; color: #a23d58; }
+@media (max-width: 860px) { .perfume-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } .edit-form { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 640px) { .topbar { flex-direction: column; padding: 15px; } .topbar nav { gap: 12px; } .content { padding: 30px 17px 50px; } .grid-two,.perfume-grid,.edit-form { grid-template-columns: 1fr; } .title-row { align-items: start; flex-direction: column; } .panel { padding: 19px; } .auth-card { margin: 40px auto; padding: 25px; } }

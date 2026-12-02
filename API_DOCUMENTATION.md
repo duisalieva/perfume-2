@@ -1,249 +1,172 @@
 # Perfume Price Tracker — REST API Documentation
 
-**Project:** Web Application Development / HW4  
-**Base URL:** `http://localhost:5051`  
-**Request body format:** `Content-Type: application/json` for POST and PUT  
-**Backend:** Flask + psycopg2  
-**Database:** PostgreSQL (`postgres_sabog_table`, `retailers`, `price_offers`)
+**Base URL:** `http://localhost:5051/api` (Docker Compose backend). Frontend at `http://localhost:5173` proxies `/api` to the backend.
 
-This document describes **19 distinct method/path endpoints**. Example IDs and responses are illustrative; the actual database assigns IDs dynamically. Prices are manually recorded until a future price-fetching feature is integrated.
+## Authentication
 
-## 1. Data model and relationships
+All legacy `POST`, `PUT`, and `DELETE` data mutations require an access token, as do new protected `PATCH` operations. **Exceptions:** `POST /auth/signup` and `POST /auth/login` are public so users can register and sign in. Public GET: `/health`, `/retailers` and price-offer catalog endpoints. **The main Perfumes GET routes require JWT**, as does the frontend feature. User and profile GET endpoints require JWT.
 
-### 1.1 Perfume (`postgres_sabog_table`)
-
-| Field | Database type | Required on POST / PUT | Rule |
-|---|---|---|---|
-| `id` | `SERIAL PRIMARY KEY` | No | Generated |
-| `brand` | `VARCHAR(100)` | Yes | Non-empty string |
-| `name` | `VARCHAR(150)` | Yes | Non-empty string |
-| `concentration` | `VARCHAR(30)` | No | String or null |
-| `volume_ml` | `INTEGER` | No | Positive integer or null |
-| `remaining_ml` | `INTEGER` | No | Non-negative integer; only if `owned`; requires `volume_ml` and cannot exceed it |
-| `top_notes` | `TEXT` | No | String or null |
-| `heart_notes` | `TEXT` | No | String or null |
-| `base_notes` | `TEXT` | No | String or null |
-| `fragrance_family` | `VARCHAR(100)` | No | String or null |
-| `status` | `VARCHAR(20)` | Yes | `owned`, `wishlist`, or `want_to_test` |
-
-### 1.2 Retailer (`retailers`)
-
-| Field | Database type | Required on POST / PUT | Rule |
-|---|---|---|---|
-| `id` | `SERIAL PRIMARY KEY` | No | Generated |
-| `name` | `VARCHAR(150) UNIQUE NOT NULL` | Yes | Non-empty string; trimmed; length ≤ 150 |
-| `website_url` | `TEXT NOT NULL` | Yes | `http://` or `https://` URL with a hostname |
-| `created_at` | `TIMESTAMPTZ` | No | Generated on insert |
-
-### 1.3 PriceOffer (`price_offers`)
-
-| Field | Database type | Required on POST / PUT | Rule |
-|---|---|---|---|
-| `id` | `SERIAL PRIMARY KEY` | No | Generated |
-| `perfume_id` | `INTEGER NOT NULL`, FK | Yes | Positive integer referring to existing perfume |
-| `retailer_id` | `INTEGER NOT NULL`, FK | Yes | Positive integer referring to existing retailer |
-| `volume_ml` | `INTEGER NOT NULL` | Yes | Positive integer; the offered bottle size |
-| `price_kzt` | `NUMERIC(12,2) NOT NULL` | Yes | Positive monetary value with max 2 decimal places |
-| `product_url` | `TEXT NOT NULL` | Yes | `http://` or `https://` URL with hostname |
-| `is_available` | `BOOLEAN NOT NULL` | No | Defaults to `true` |
-| `checked_at` | `TIMESTAMPTZ NOT NULL` | No | Insert timestamp, refreshed on PUT |
-
-**Foreign keys:** `price_offers.perfume_id → postgres_sabog_table.id` (`ON DELETE CASCADE`); `price_offers.retailer_id → retailers.id` (`ON DELETE RESTRICT`). There is a unique constraint on `(perfume_id, retailer_id, volume_ml)`.
-
-**Important semantics:** `checked_at` currently records the time an offer was entered or updated. It does not mean the retailer's live price was independently verified at that time. The `is_available` flag is provided by the API caller.
-
-## 2. Response conventions
-
-| Code | Meaning | Example situation |
-|---|---|---|
-| `200` | OK | Successful GET, PUT, DELETE |
-| `201` | Created | Successful POST |
-| `400` | Bad Request | Invalid status, price, ID reference, input body |
-| `404` | Not Found | ID does not exist; no matching available offers |
-| `409` | Conflict | Duplicate name/offer; retailer referenced by offers |
-
-Successful list requests return JSON arrays (`[]` when empty). Object requests return JSON objects. Most errors use `{"error":"..."}`. PostgreSQL `NUMERIC` values may be JSON strings (for example `"168000.00"`) to preserve decimal precision.
-
-## 3. Health and perfumes — 6 endpoints
-
-### 3.1 GET `/api/health`
-
-Returns API status. **200**:
-
-```json
-{"project": "My Perfume Collection", "status": "ok"}
-```
-
-Health checks Flask responsiveness; they do not directly verify database connectivity.
-
-### 3.2 GET `/api/perfumes`
-
-Returns all perfumes ordered by ID. Optional query parameters:
-
-| Query | Allowed values | Behavior |
-|---|---|---|
-| `status` | `owned`, `wishlist`, `want_to_test` | Filters by status |
-| `low_stock` | `true`, `false` | `true` filters to `owned` perfumes below the threshold in `app.py`; `false` leaves this filter off |
+Login response contains `access_token`. Send it on protected requests as:
 
 ```http
-GET /api/perfumes
-GET /api/perfumes?status=owned
-GET /api/perfumes?status=owned&low_stock=true
+Authorization: Bearer <access_token>
+Content-Type: application/json
 ```
 
-**200:** JSON array of perfume objects. **400:** `{"error":"Invalid status"}` or `{"error":"low_stock must be true or false"}`.
+| Status | Meaning |
+|---|---|
+| 200 | Read/updated/deleted successfully |
+| 201 | Created successfully |
+| 400 | Bad request/validation failure; some foreign-key failures |
+| 401 | No token, invalid/expired/revoked token, or invalid login |
+| 404 | Item not found |
+| 409 | Duplicate username/name/offer or restricted retailer deletion |
 
-**Threshold note:** The earlier public `app.py` implementation passes `30` to the low-stock SQL condition, although the older README stated 10. This documentation follows **30 ml** from that Python code; if your local `app.py` changed, its configured value is authoritative.
+JWT lifetime: 4 hours. Password updates invalidate earlier JWTs using user `token_version`. Passwords are stored as Werkzeug password hashes, never returned by API.
 
-### 3.3 GET `/api/perfumes/<int:perfume_id>`
+### Auth + user endpoints
 
-**200:** One perfume object. **404:**
+| Method | Path | Auth | Details |
+|---|---|---|---|
+| POST | `/auth/signup` | No | Create `users` row and one-to-one `user_profiles` row together |
+| POST | `/auth/login` | No | Check credentials, return `access_token` + user |
+| GET | `/auth/me` | Yes | Return current user + profile display fields |
+| PUT | `/auth/me` | Yes | Replace editable username |
+| PATCH | `/auth/username` | Yes | Update username |
+| PATCH | `/auth/password` | Yes | Verify old password; hash new password; revoke all old tokens |
+| DELETE | `/auth/me` | Yes | Delete account and profile using database cascade |
+
+**Signup**:
+
+```http
+POST /api/auth/signup
+```
+```json
+{"username": "example_user", "password": "long_private_password"}
+```
+
+201 response contains `message` and `user`; no password or hash. Username: 3–50 ASCII letters/digits/underscores, case-insensitive uniqueness (normalized to lowercase). Password: 8–128 characters. Duplicate username: 409.
+
+**Login**:
+
+```http
+POST /api/auth/login
+```
+```json
+{"username": "example_user", "password": "long_private_password"}
+```
+
+200 response:
 
 ```json
-{"error":"Perfume not found"}
+{"access_token": "<JWT>", "user": {"id": 11, "username": "example_user", "display_name": "example_user", "favorite_fragrance_family": "", "created_at": "..."}}
 ```
 
-### 3.4 POST `/api/perfumes`
+The actual `id` depends on existing/seeded database rows. Wrong credentials: 401.
 
-**Example request:**
+**Update username**:
+
+```http
+PATCH /api/auth/username
+Authorization: Bearer <JWT>
+```
+```json
+{"username": "example_renamed"}
+```
+
+**Change password**:
+
+```http
+PATCH /api/auth/password
+Authorization: Bearer <JWT>
+```
+```json
+{"current_password": "long_private_password", "new_password": "new_private_password"}
+```
+
+200: `{"message":"Password updated. Please log in again."}`. The previous JWT is revoked (next authenticated request returns 401). Wrong old password/new password same as old: 400.
+
+### Profile CRUD (1:1 with user)
+
+| Method | Path | Auth | Details |
+|---|---|---|---|
+| GET | `/profile` | Yes | Get own profile |
+| POST | `/profile` | Yes | Create profile if none exists (after signup it already exists; 409 until deleted) |
+| PUT | `/profile` | Yes | Update both profile fields |
+| PATCH | `/profile` | Yes | Partially update one or both profile fields |
+| DELETE | `/profile` | Yes | Delete own profile only (not user) |
+
+Example for `PUT /api/profile`:
+
+```json
+{"display_name": "Fragrance Lover", "favorite_fragrance_family": "Woody"}
+```
+
+Profile fields are text up to 100 characters. After `DELETE /profile`, `POST /profile` recreates it. `user_profiles.user_id` is both PRIMARY KEY and FOREIGN KEY, ensuring each user has **at most one** profile.
+
+## Existing catalog REST API (preserved)
+
+### Perfumes (`postgres_sabog_table`)
+
+| Method | Path | Auth | Behavior |
+|---|---|---|---|
+| GET | `/health` | No | Service health |
+| GET | `/perfumes` | Yes | List all perfumes, optional legacy `status`, `low_stock` filters |
+| GET | `/perfumes/<id>` | Yes | Get perfume by ID |
+| POST | `/perfumes` | Yes | Create perfume, 201 |
+| PUT | `/perfumes/<id>` | Yes | Replace perfume editable fields |
+| DELETE | `/perfumes/<id>` | Yes | Delete perfume; its offers cascade |
+
+POST or PUT full body example:
 
 ```json
 {
-  "brand": "Test Brand",
-  "name": "Temporary Demo Perfume",
+  "brand": "Sample Brand",
+  "name": "Sample Eau de Parfum",
   "concentration": "EDP",
   "volume_ml": 100,
-  "remaining_ml": 95,
+  "remaining_ml": 80,
   "top_notes": "Bergamot",
   "heart_notes": "Rose",
-  "base_notes": "Musk",
+  "base_notes": "Amber",
   "fragrance_family": "Floral",
   "status": "owned"
 }
 ```
 
-**201:** Created perfume object with generated `id`.
+Required: non-empty `brand`, `name`, and a `status` in `owned`, `wishlist`, `want_to_test`. `volume_ml` must be positive integer if specified; `remaining_ml` must be nonnegative integer ≤ `volume_ml` and is only permitted for `owned`. Optional text notes must be strings if provided.
 
-**400** examples:
+Existing optional filters supported for backward compatibility (not required by new assignment): `GET /perfumes?status=owned` and `GET /perfumes?low_stock=true` (current local source uses **≤ 30 ml** remaining). Perfume GET requests and all write operations require JWT; health/retailer GET endpoints remain public.
 
-```json
-{"error":"JSON object required"}
-```
+### Retailers
 
-```json
-{"error":"brand is required"}
-```
+| Method | Path | Auth | Behavior |
+|---|---|---|---|
+| GET | `/retailers` | No | List retailers |
+| GET | `/retailers/<id>` | No | Get one retailer |
+| POST | `/retailers` | Yes | Create retailer |
+| PUT | `/retailers/<id>` | Yes | Update retailer |
+| DELETE | `/retailers/<id>` | Yes | Delete if no offers reference it; otherwise 409 |
 
-```json
-{"error":"Invalid status"}
-```
-
-```json
-{"error":"Only owned perfumes can have remaining_ml"}
-```
-
-`volume_ml` must be a positive integer when provided. `remaining_ml` must be non-negative and not exceed `volume_ml`. Optional note fields must be strings when non-null. Database length limits are enforced by PostgreSQL.
-
-### 3.5 PUT `/api/perfumes/<int:perfume_id>`
-
-Full update. Send `brand`, `name`, `status`, plus any optional values that should remain populated. **Omitted optional fields become null.**
+Request for POST/PUT:
 
 ```json
-{
-  "brand": "Test Brand",
-  "name": "Temporary Demo Perfume Updated",
-  "concentration": "EDP",
-  "volume_ml": 100,
-  "remaining_ml": 90,
-  "status": "owned"
-}
+{"name": "Example Retailer", "website_url": "https://example.com"}
 ```
 
-**200:** Updated object. **400:** Invalid data. **404:** `{"error":"Perfume not found"}`.
+`name` required, ≤150 characters and unique. `website_url` required, valid `http://` or `https://` URL. Duplicate name: 409.
 
-### 3.6 DELETE `/api/perfumes/<int:perfume_id>`
+### Price offers
 
-**200:**
+| Method | Path | Auth | Behavior |
+|---|---|---|---|
+| GET | `/price-offers` | No | List all price offers |
+| GET | `/price-offers/<id>` | No | Get one offer |
+| POST | `/price-offers` | Yes | Create offer |
+| PUT | `/price-offers/<id>` | Yes | Update full offer; updates `checked_at` |
+| DELETE | `/price-offers/<id>` | Yes | Delete an offer |
 
-```json
-{"message":"Perfume deleted successfully","id":4}
-```
-
-**404:** Perfume not found. **Warning:** Deletes the perfume and, due to FK cascade, all associated price offers. Use temporary test records for demonstrations.
-
-## 4. Retailers — 5 endpoints
-
-### 4.1 GET `/api/retailers`
-
-**200:** Array of retailer objects, ordered by `id`.
-
-### 4.2 GET `/api/retailers/<int:retailer_id>`
-
-**200:** Retailer object. **404:**
-
-```json
-{"error":"Retailer not found"}
-```
-
-### 4.3 POST `/api/retailers`
-
-```json
-{
-  "name": "Example Perfume Shop",
-  "website_url": "https://example.com"
-}
-```
-
-**201:** Created retailer; `id` and `created_at` are assigned by database. **400:** `Retailer name is required`, `Website URL is required`, `Invalid website URL`, or `Retailer name is too long` (inside the `error` field). **409:**
-
-```json
-{"error":"Retailer with this name already exists"}
-```
-
-### 4.4 PUT `/api/retailers/<int:retailer_id>`
-
-Requires both `name` and `website_url`:
-
-```json
-{
-  "name": "Example Perfume Shop Updated",
-  "website_url": "https://example.org"
-}
-```
-
-**200:** Updated retailer. **400:** Validation error. **404:** Not found. **409:** Duplicate name.
-
-### 4.5 DELETE `/api/retailers/<int:retailer_id>`
-
-**200:**
-
-```json
-{"message":"Retailer deleted successfully","id":3}
-```
-
-**404:** Retailer not found. **409:**
-
-```json
-{"error":"Cannot delete retailer with existing price offers"}
-```
-
-The retailer remains present while `price_offers` rows refer to it (`ON DELETE RESTRICT`).
-
-## 5. Price offers — 5 endpoints
-
-### 5.1 GET `/api/price-offers`
-
-**200:** Array of offers, ordered by `id`.
-
-### 5.2 GET `/api/price-offers/<int:offer_id>`
-
-**200:** Single offer. **404:**
-
-```json
-{"error":"Price offer not found"}
-```
-
-### 5.3 POST `/api/price-offers`
+Request for POST/PUT:
 
 ```json
 {
@@ -256,193 +179,24 @@ The retailer remains present while `price_offers` rows refer to it (`ON DELETE R
 }
 ```
 
-**201:** Created price offer object, for example:
+The IDs above are examples; use actual values returned by GET endpoints. Numeric price must be >0 and fit `NUMERIC(12,2)`; bottle size and IDs must be positive integers; `product_url` must be HTTP(S); availability is boolean (defaults to `true`). Duplicate `(perfume_id, retailer_id, volume_ml)`: 409. Invalid foreign keys: 400. Price values may be serialized as decimal strings.
 
-```json
-{
-  "id": 7,
-  "perfume_id": 1,
-  "retailer_id": 1,
-  "volume_ml": 100,
-  "price_kzt": "168000.00",
-  "product_url": "https://goldapple.kz/82401500003-musc-ravageur",
-  "is_available": true,
-  "checked_at": "Thu, 12 Nov 2026 10:00:00 GMT"
-}
-```
+### Related endpoints (SQL JOIN)
 
-Response timestamp format and actual IDs depend on Flask/PostgreSQL. **400:** Wrong types, nonpositive numbers, unsupported URL, or nonexistent foreign-key records. **409:** Another offer with the same perfume, retailer, and volume already exists.
+| Method | Path | Auth | Behavior |
+|---|---|---|---|
+| GET | `/perfumes/<id>/offers` | No | Offers for perfume joined with retailer name and URL |
+| GET | `/retailers/<id>/offers` | No | Offers for retailer joined with perfume brand and name |
+| GET | `/perfumes/<id>/cheapest` | No | Cheapest **available** price offer for same volume as perfume |
 
-Possible errors:
+The original `GET /perfumes/<id>/cheapest?volume_ml=100` query parameter remains supported for backward compatibility. Without `volume_ml`, the perfume's `volume_ml` is used. The endpoint compares matching volumes and `is_available=TRUE`, sorted by `price_kzt ASC`, returning the cheapest or 404 when no available offer exists. This optional legacy query parameter is **not** required by HW5.
 
-```json
-{"error":"perfume_id must be a positive integer"}
-```
+## Data model & constraints
 
-```json
-{"error":"Invalid price_kzt"}
-```
+Five tables: `users` ↔ `user_profiles` (1:1); `postgres_sabog_table` → `price_offers` (1:N); `retailers` → `price_offers` (1:N); perfumes ↔ retailers through the offers junction (M:N). `price_offers` has `ON DELETE CASCADE` for perfume and `ON DELETE RESTRICT` for retailer. Removing a user cascades their profile. `seed.py` is additive/idempotent and provides at least 10 samples per table on startup.
 
-```json
-{"error":"Perfume or retailer does not exist"}
-```
+## Postman collection
 
-```json
-{"error":"Price offer already exists for this perfume, retailer and volume"}
-```
+Import `postman/Perfume_Price_Tracker_JWT.postman_collection.json`. Set `baseUrl = http://localhost:5051`. Run all **42** requests in order via Collection Runner; the collection dynamically creates an account and disposable perfume/retailer/offer, stores IDs/JWT, verifies JWT authorization, updates/deletes records, changes password and verifies token revocation. The last requests clean up the temporary account and data.
 
-### 5.4 PUT `/api/price-offers/<int:offer_id>`
-
-Full update; requires `perfume_id`, `retailer_id`, `volume_ml`, `price_kzt`, `product_url`. `is_available` defaults to `true` if omitted. Example:
-
-```json
-{
-  "perfume_id": 1,
-  "retailer_id": 1,
-  "volume_ml": 100,
-  "price_kzt": 170000,
-  "product_url": "https://goldapple.kz/82401500003-musc-ravageur",
-  "is_available": false
-}
-```
-
-**200:** Updated offer with refreshed `checked_at`. **400:** Invalid data / FK. **404:** Offer not found. **409:** Unique constraint conflict.
-
-### 5.5 DELETE `/api/price-offers/<int:offer_id>`
-
-**200:**
-
-```json
-{"message":"Price offer deleted successfully","id":7}
-```
-
-**404:** Offer not found.
-
-## 6. Relationship endpoints — 3 endpoints
-
-### 6.1 GET `/api/perfumes/<int:perfume_id>/offers`
-
-Returns **all** price offers for the specified perfume, with retailer information. Uses SQL `JOIN retailers` and sorts by volume, then price.
-
-**200** response (example shortened):
-
-```json
-[
-  {
-    "id": 7,
-    "perfume_id": 1,
-    "retailer_id": 1,
-    "retailer_name": "Golden Apple",
-    "retailer_website": "https://goldapple.kz",
-    "volume_ml": 100,
-    "price_kzt": "168000.00",
-    "product_url": "https://goldapple.kz/82401500003-musc-ravageur",
-    "is_available": true,
-    "checked_at": "Thu, 12 Nov 2026 10:00:00 GMT"
-  }
-]
-```
-
-**200:** `[]` if the perfume exists with no offers. **404:** Perfume not found.
-
-### 6.2 GET `/api/retailers/<int:retailer_id>/offers`
-
-Returns offers from the retailer joined with perfume attributes (`perfume_brand`, `perfume_name`, `perfume_concentration`), ordered by perfume brand, name, and offer volume.
-
-**200** response (example shortened):
-
-```json
-[
-  {
-    "id": 7,
-    "perfume_id": 1,
-    "retailer_id": 1,
-    "perfume_brand": "Frederic Malle",
-    "perfume_name": "Musc Ravageur",
-    "perfume_concentration": "EDP",
-    "volume_ml": 100,
-    "price_kzt": "168000.00",
-    "product_url": "https://goldapple.kz/82401500003-musc-ravageur",
-    "is_available": true,
-    "checked_at": "Thu, 12 Nov 2026 10:00:00 GMT"
-  }
-]
-```
-
-**200:** `[]` if retailer exists but has no offers. **404:** Retailer not found.
-
-### 6.3 GET `/api/perfumes/<int:perfume_id>/cheapest`
-
-Find the cheapest available offer for the exact requested bottle size. Optional query `volume_ml` (positive integer, ASCII decimal digits). If omitted, defaults to `postgres_sabog_table.volume_ml`.
-
-```http
-GET /api/perfumes/1/cheapest?volume_ml=100
-GET /api/perfumes/1/cheapest
-```
-
-**200** example:
-
-```json
-{
-  "perfume_id": 1,
-  "perfume_name": "Musc Ravageur",
-  "perfume_brand": "Frederic Malle",
-  "requested_volume_ml": 100,
-  "cheapest_offer": {
-    "id": 7,
-    "perfume_id": 1,
-    "retailer_id": 1,
-    "retailer_name": "Golden Apple",
-    "retailer_website": "https://goldapple.kz",
-    "volume_ml": 100,
-    "price_kzt": "168000.00",
-    "product_url": "https://goldapple.kz/82401500003-musc-ravageur",
-    "is_available": true,
-    "checked_at": "Thu, 12 Nov 2026 10:00:00 GMT"
-  }
-}
-```
-
-Behavior:
-
-1. Check perfume exists (404 if not).
-2. Determine target volume from query or perfume record (400 for invalid/missing).
-3. Filter `price_offers` by `perfume_id`, **equal `volume_ml`**, and `is_available = TRUE`.
-4. Sort by `price_kzt ASC, id ASC`, take `LIMIT 1`.
-5. Return 404 if no available matching offer exists.
-
-**400:**
-
-```json
-{"error":"volume_ml must be a positive integer"}
-```
-
-**404:**
-
-```json
-{"error":"No available offers for this volume"}
-```
-
-## 7. End-to-end Postman demonstration
-
-Import `postman/Perfume_Price_Tracker.postman_collection.json` and keep `baseUrl=http://localhost:5051`.
-
-Run the folders **in this order**:
-
-1. **01 Health:** Check API availability.
-2. **02 Create Test Data:** POST test perfume → POST test retailer → POST test offer; scripts save IDs automatically.
-3. **03 Perfumes:** List, read, update, and filter perfumes.
-4. **04 Retailers:** List, read, update retailer.
-5. **05 Price Offers:** List, read, update offer.
-6. **06 Related:** Query offers by perfume, by retailer, and cheapest offer (with/without size).
-7. **07 Negative Tests:** Request invalid/missing resources, negative price, duplicate offer, and invalid query inputs.
-8. **08 Cleanup:** DELETE test offer → DELETE test retailer → DELETE test perfume.
-
-**Do not point the cleanup requests at real IDs.** The collection uses `testPerfumeId`, `testRetailerId`, `testOfferId`, populated from the POST responses rather than hard-coded to `1`.
-
-## 8. Testing and safety notes
-
-- CRUD and join operations have been manually tested in Postman during development. This collection additionally includes status-code assertions and sample negative tests; run it against your own running local containers before submission to record a final green result.
-- The test store uses `example.com` as a deliberately fictitious address; its prices are test values, not live market data.
-- `DELETE /api/perfumes/<id>` cascades to `price_offers`; therefore the cleanup deletes the test offer first, then retailer, then perfume.
-- No scheduled scraping, price update automation, decant pricing, or historical pricing is included in this mandatory submission.
+**Do not publish tokens, passwords or `.env`**. Seeded accounts are not intentionally accessible with a universal password; register a fresh user for UI testing.
